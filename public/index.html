@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conversinha</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <script src="/socket.io/socket.io.js"></script>
+
+  <style>
+    :root {
+      --bg:       #080810;
+      --surface:  #0f0f1a;
+      --card:     #151525;
+      --border:   #1e1e35;
+      --border2:  #2a2a45;
+      --text:     #e2e2f0;
+      --muted:    #555575;
+      --muted2:   #888898;
+      --teal:     #00e5c8;
+      --teal-d:   #00b8a0;
+      --pink:     #ff4fa0;
+      --blue:     #4f8fff;
+      --glow-t:   rgba(0,229,200,0.15);
+      --glow-p:   rgba(255,79,160,0.15);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%; height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      overflow: hidden;
+    }
+
+    /* noise overlay for depth */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Screen container ── */
+    #app {
+      position: relative;
+      z-index: 1;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .screen {
+      display: none;
+      width: 100%;
+      height: 100%;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      animation: fadeIn 0.35s ease forwards;
+    }
+    .screen.active { display: flex; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
+
+    /* ─────────────────────────────────────────
+       SCREEN 1 — PROFILE
+    ───────────────────────────────────────── */
+    .profile-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 40px 36px;
+      width: 420px;
+      max-width: calc(100vw - 32px);
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      box-shadow: 0 32px 80px rgba(0,0,0,0.5), 0 0 0 1px var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--teal), var(--blue));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .brand-name {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.35rem;
+      letter-spacing: -0.03em;
+    }
+    .brand-name em { font-style: normal; color: var(--teal); }
+
+    .online-pill {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      color: var(--muted2);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      padding: 4px 10px;
+      white-space: nowrap;
+    }
+    .pulse-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--teal);
+      box-shadow: 0 0 8px var(--teal);
+      animation: blink 2s ease infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    .field-group { display: flex; flex-direction: column; gap: 8px; }
+    .field-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted2);
+    }
+
+    /* Nickname */
+    .nick-input {
+      background: var(--card);
+      border: 1px solid var(--border2);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 0.9rem;
+      font-family: 'DM Sans', sans-serif;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .nick-input::placeholder { color: var(--muted); }
+    .nick-input:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px var(--glow-t);
+    }
+
+    /* Toggle chips */
+    .chip-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      flex: 1;
+      min-width: 60px;
+      padding: 10px 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border2);
+      background: var(--card);
+      color: var(--muted2);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 500;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+      user-select: none;
+    }
+    .chip:hover { border-color: var(--border2); color: var(--text); }
+    .chip.selected-m  { border-color: var(--blue);  background: rgba(79,143,255,0.12); color: var(--blue); }
+    .chip.selected-f  { border-color: var(--pink);  background: rgba(255,79,160,0.12); color: var(--pink); }
+    .chip.selected-b  { border-color: var(--teal);  background: var(--glow-t); color: var(--teal); }
+    .chip.selected-room-casual { border-color: var(--teal); background: var(--glow-t); color: var(--teal); }
+    .chip.selected-room-18plus { border-color: var(--pink);  background: var(--glow-p); color: var(--pink); }
+
+    /* Room warning */
+    #room-warning {
+      display: none;
+      font-size: 0.74rem;
+      color: var(--pink);
+      background: rgba(255,79,160,0.08);
+      border: 1px solid rgba(255,79,160,0.2);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+
+    /* CTA */
+    .cta-btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #00c4ae, #00e5c8);
+      color: #06100e;
+      font-family: 'Syne', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s, box-shadow 0.2s;
+      box-shadow: 0 4px 24px rgba(0,229,200,0.3);
+    }
+    .cta-btn:hover { opacity: 0.9; box-shadow: 0 6px 32px rgba(0,229,200,0.45); }
+    .cta-btn:active { transform: scale(0.98); }
+    .cta-btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    #form-error {
+      font-size: 0.78rem;
+      color: var(--pink);
+      text-align: center;
+      min-height: 18px;
+    }
+
+    /* ─────────────────────────────────────────
+       SCREEN 2 — WAITING
+    ───────────────────────────────────────── */
+    .waiting-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 32px;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .radar {
+      position: relative;
+      width: 120px; height: 120px;
+    }
+    .radar-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid var(--teal);
+      transform: scale(0);
+      opacity: 0;
+      animation: ripple 3s ease-out infinite;
+    }
+    .radar-ring:nth-child(1) { inset: 0;       animation-delay: 0s; }
+    .radar-ring:nth-child(2) { inset: -16px;   animation-delay: 0.9s; }
+    .radar-ring:nth-child(3) { inset: -32px;   animation-delay: 1.8s; }
+    .radar-core {
+      position: absolute;
+      inset: 35px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--teal-d), var(--teal));
+      box-shadow: 0 0 30px var(--teal), 0 0 60px rgba(0,229,200,0.2);
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    @keyframes ripple {
+      0%   { transform: scale(0.4); opacity: 0.6; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    .waiting-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .waiting-sub {
+      font-size: 0.85rem;
+      color: var(--muted2);
+      line-height: 1.6;
+    }
+
+    .waiting-timer {
+      font-family: 'DM Sans', monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      padding: 5px 14px;
+      letter-spacing: 0.05em;
+    }
+
+    .ghost-btn {
+      padding: 10px 24px;
+      border: 1px solid var(--border2);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted2);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .ghost-btn:hover { border-color: var(--pink); color: var(--pink); }
+
+    /* ─────────────────────────────────────────
+       SCREEN 3 — CHAT
+    ───────────────────────────────────────── */
+    #screen-chat {
+      height: 100dvh;
+      justify-content: flex-start;
+    }
+
+    .chat-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 680px;
+      height: 100dvh;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+
+    /* Chat header */
+    .chat-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+      flex-shrink: 0;
+      gap: 12px;
+    }
+    .chat-hdr-left { display: flex; align-items: center; gap: 10px; }
+    .partner-avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .partner-avatar::after {
+      content: '';
+      position: absolute;
+      bottom: 0; right: 0;
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--teal);
+      border: 2px solid var(--card);
+    }
+    .partner-label {
+      font-size: 0.78rem;
+      color: var(--muted2);
+    }
+    .partner-name {
+      font-family: 'Syne', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .next-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border2);
+      background: transparent;
+      color: var(--muted2);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .next-btn:hover { border-color: var(--pink); color: var(--pink); }
+    .next-btn svg { width: 14px; height: 14px; }
+
+    /* Messages */
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .msg-row {
+      display: flex;
+      gap: 8px;
+      animation: msgIn 0.2s ease forwards;
+      opacity: 0;
+    }
+    @keyframes msgIn {
+      from { opacity:0; transform: translateY(6px); }
+      to   { opacity:1; transform: translateY(0); }
+    }
+    .msg-row.mine { flex-direction: row-reverse; }
+
+    .bubble-wrap { max-width: 72%; display: flex; flex-direction: column; gap: 3px; }
+    .msg-row.mine .bubble-wrap { align-items: flex-end; }
+
+    .bubble {
+      padding: 9px 14px;
+      border-radius: 16px;
+      font-size: 0.875rem;
+      line-height: 1.55;
+      word-break: break-word;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+    }
+    .msg-row.mine .bubble {
+      background: linear-gradient(135deg, #007a6e, #00b89e);
+      border-color: transparent;
+      color: #e0fffa;
+    }
+    .bubble-time {
+      font-size: 0.6rem;
+      color: var(--muted);
+      padding: 0 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sys-msg {
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+      padding: 6px 0;
+      font-style: italic;
+    }
+    .sys-msg.highlight { color: var(--teal); font-style: normal; font-weight: 500; }
+
+    /* Typing bubble */
+    #typing-row { display: none; }
+    .typing-bubble {
+      display: flex; align-items: center; gap: 4px;
+      padding: 10px 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      width: fit-content;
+    }
+    .typing-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--muted2);
+      animation: tdot 1.2s ease infinite;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes tdot {
+      0%,80%,100% { transform: scale(1); opacity: 0.5; }
+      40%         { transform: scale(1.4); opacity: 1; }
+    }
+
+    /* Input bar */
+    .chat-input-bar {
+      flex-shrink: 0;
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--card);
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+    }
+    .msg-textarea {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 0.875rem;
+      font-family: 'DM Sans', sans-serif;
+      color: var(--text);
+      outline: none;
+      resize: none;
+      line-height: 1.45;
+      max-height: 120px;
+      overflow-y: auto;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .msg-textarea::placeholder { color: var(--muted); }
+    .msg-textarea:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px var(--glow-t);
+    }
+    .send-btn {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, #007a6e, #00c4ae);
+      color: #fff;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: opacity 0.15s, transform 0.1s;
+      box-shadow: 0 2px 12px rgba(0,180,160,0.35);
+    }
+    .send-btn:hover { opacity: 0.9; }
+    .send-btn:active { transform: scale(0.94); }
+    .send-btn svg { width: 17px; height: 17px; }
+
+    /* ─────────────────────────────────────────
+       SCREEN 4 — PARTNER LEFT
+    ───────────────────────────────────────── */
+    .left-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 40px 36px;
+      width: 380px;
+      max-width: calc(100vw - 32px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      text-align: center;
+      box-shadow: 0 32px 80px rgba(0,0,0,0.5);
+    }
+    .left-icon {
+      font-size: 2.5rem;
+      line-height: 1;
+      filter: grayscale(0.2);
+    }
+    .left-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .left-sub { font-size: 0.83rem; color: var(--muted2); line-height: 1.6; }
+    .left-actions { display: flex; gap: 10px; width: 100%; }
+    .btn-next-match {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #00c4ae, #00e5c8);
+      color: #06100e;
+      font-family: 'Syne', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      box-shadow: 0 4px 16px rgba(0,229,200,0.25);
+    }
+    .btn-next-match:hover { opacity: 0.9; }
+    .btn-back-profile {
+      flex: 1;
+      padding: 12px;
+      border: 1px solid var(--border2);
+      border-radius: 11px;
+      background: transparent;
+      color: var(--muted2);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-back-profile:hover { border-color: var(--text); color: var(--text); }
+
+    /* Gender icons */
+    .g-M  { background: rgba(79,143,255,0.15); }
+    .g-F  { background: rgba(255,79,160,0.15); }
+
+    /* Responsive tweaks */
+    @media (max-width: 480px) {
+      .profile-card { padding: 28px 20px; gap: 22px; }
+      .brand-name { font-size: 1.15rem; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ════════════════════════════════════════
+       SCREEN 1: PROFILE SETUP
+  ════════════════════════════════════════ -->
+  <div id="screen-profile" class="screen active">
+    <div class="profile-card">
+
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#080810" stroke-width="2.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <span class="brand-name">Conver<em>sinha</em></span>
+        <div class="online-pill">
+          <span class="pulse-dot"></span>
+          <span id="online-count-1">0</span> online
+        </div>
+      </div>
+
+      <!-- Nickname -->
+      <div class="field-group">
+        <label class="field-label">Seu apelido</label>
+        <input id="nickname-input" class="nick-input" type="text"
+          placeholder="Como quer ser chamado?" maxlength="24" autocomplete="off" spellcheck="false" />
+      </div>
+
+      <!-- Gender -->
+      <div class="field-group">
+        <label class="field-label">Eu sou</label>
+        <div class="chip-group" id="gender-group">
+          <div class="chip" data-val="M" onclick="selectChip('gender','M',this)">♂ Masculino</div>
+          <div class="chip" data-val="F" onclick="selectChip('gender','F',this)">♀ Feminino</div>
+        </div>
+      </div>
+
+      <!-- Preference -->
+      <div class="field-group">
+        <label class="field-label">Quero conversar com</label>
+        <div class="chip-group" id="preference-group">
+          <div class="chip" data-val="M" onclick="selectChip('preference','M',this)">♂ Homens</div>
+          <div class="chip" data-val="F" onclick="selectChip('preference','F',this)">♀ Mulheres</div>
+          <div class="chip" data-val="both" onclick="selectChip('preference','both',this)">⚡ Ambos</div>
+        </div>
+      </div>
+
+      <!-- Room -->
+      <div class="field-group">
+        <label class="field-label">Sala</label>
+        <div class="chip-group" id="room-group">
+          <div class="chip" data-val="casual" onclick="selectChip('room','casual',this)">💬 Casual</div>
+          <div class="chip" data-val="18plus" onclick="selectChip('room','18plus',this)">🔞 +18</div>
+        </div>
+        <div id="room-warning">Ao entrar nesta sala você confirma ter 18 anos ou mais.</div>
+      </div>
+
+      <div id="form-error"></div>
+
+      <button class="cta-btn" id="start-btn" onclick="startMatchmaking()">
+        Encontrar alguém →
+      </button>
+
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       SCREEN 2: WAITING / SEARCHING
+  ════════════════════════════════════════ -->
+  <div id="screen-waiting" class="screen">
+    <div class="waiting-wrap">
+
+      <div class="radar">
+        <div class="radar-ring"></div>
+        <div class="radar-ring"></div>
+        <div class="radar-ring"></div>
+        <div class="radar-core">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#080810" stroke-width="2.5">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+        </div>
+      </div>
+
+      <div>
+        <div class="waiting-title">Buscando parceiro...</div>
+        <div class="waiting-sub" style="margin-top:8px;">
+          Você entrou na fila. Assim que encontrarmos alguém compatível,<br>a conversa começa automaticamente.
+        </div>
+      </div>
+
+      <div class="online-pill" style="font-size:0.78rem; padding:6px 14px;">
+        <span class="pulse-dot"></span>
+        <span id="online-count-2">0</span> pessoas online agora
+      </div>
+
+      <div class="waiting-timer" id="wait-timer">aguardando 0s</div>
+
+      <button class="ghost-btn" onclick="cancelSearch()">← Voltar ao perfil</button>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       SCREEN 3: ACTIVE CHAT
+  ════════════════════════════════════════ -->
+  <div id="screen-chat" class="screen">
+    <div class="chat-shell">
+
+      <!-- Header -->
+      <div class="chat-hdr">
+        <div class="chat-hdr-left">
+          <div class="partner-avatar" id="partner-avatar">👤</div>
+          <div>
+            <div class="partner-label">conectado com</div>
+            <div class="partner-name" id="partner-name">Estranho</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <div class="online-pill">
+            <span class="pulse-dot"></span>
+            <span id="online-count-3">0</span>
+          </div>
+          <button class="next-btn" id="next-btn" onclick="nextPartner()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>
+            </svg>
+            Próximo
+          </button>
+        </div>
+      </div>
+
+      <!-- Messages -->
+      <div id="messages"></div>
+
+      <!-- Typing indicator row -->
+      <div id="typing-row" style="padding:0 16px 6px;">
+        <div class="typing-bubble">
+          <div class="typing-dot"></div>
+          <div class="typing-dot"></div>
+          <div class="typing-dot"></div>
+        </div>
+      </div>
+
+      <!-- Input -->
+      <div class="chat-input-bar">
+        <textarea id="msg-input" class="msg-textarea" rows="1"
+          placeholder="Digite uma mensagem..." maxlength="500"></textarea>
+        <button class="send-btn" onclick="sendMessage()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════
+       SCREEN 4: PARTNER LEFT
+  ════════════════════════════════════════ -->
+  <div id="screen-left" class="screen">
+    <div class="left-card">
+      <div class="left-icon">👋</div>
+      <div class="left-title">Ele(a) foi embora</div>
+      <div class="left-sub">Seu parceiro encerrou a conversa. Sem drama — o próximo pode ser ainda melhor.</div>
+      <div class="left-actions">
+        <button class="btn-next-match" onclick="requeue()">Próximo →</button>
+        <button class="btn-back-profile" onclick="goToProfile()">← Perfil</button>
+      </div>
+    </div>
+  </div>
+
+</div><!-- #app -->
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+const socket = io();
+const state = {
+  nickname:    '',
+  gender:      null,   // 'M' | 'F'
+  preference:  null,   // 'M' | 'F' | 'both'
+  room:        null,   // 'casual' | '18plus'
+  roomId:      null,   // active private room
+  partnerGender: null,
+};
+
+let waitSeconds  = 0;
+let waitInterval = null;
+let typingTimer  = null;
+let amTyping     = false;
+
+// ─── Screen navigation ────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + id).classList.add('active');
+}
+
+// ─── Online count (broadcast) ─────────────────────────────────────────────────
+socket.on('online_count', (n) => {
+  ['1','2','3'].forEach(i => {
+    const el = document.getElementById('online-count-' + i);
+    if (el) el.textContent = n;
+  });
+});
+
+// ─── Chip selection ───────────────────────────────────────────────────────────
+const selections = { gender: null, preference: null, room: null };
+
+const chipClass = {
+  gender:     { M: 'selected-m',        F: 'selected-f' },
+  preference: { M: 'selected-m',        F: 'selected-f', both: 'selected-b' },
+  room:       { casual: 'selected-room-casual', '18plus': 'selected-room-18plus' },
+};
+
+function selectChip(group, value, el) {
+  selections[group] = value;
+  document.querySelectorAll(`#${group}-group .chip`).forEach(c => {
+    c.className = 'chip';
+  });
+  el.classList.add(chipClass[group][value]);
+
+  // Show 18+ warning
+  if (group === 'room') {
+    document.getElementById('room-warning').style.display =
+      value === '18plus' ? 'block' : 'none';
+  }
+}
+
+// ─── Start matchmaking ────────────────────────────────────────────────────────
+document.getElementById('nickname-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startMatchmaking();
+});
+
+function startMatchmaking() {
+  const nick = document.getElementById('nickname-input').value.trim();
+  const err  = document.getElementById('form-error');
+  err.textContent = '';
+
+  if (!nick)               { err.textContent = 'Escolha um apelido.'; return; }
+  if (!selections.gender)  { err.textContent = 'Selecione seu gênero.'; return; }
+  if (!selections.preference) { err.textContent = 'Selecione sua preferência.'; return; }
+  if (!selections.room)    { err.textContent = 'Escolha a sala.'; return; }
+
+  state.nickname   = nick;
+  state.gender     = selections.gender;
+  state.preference = selections.preference;
+  state.room       = selections.room;
+
+  socket.emit('set_profile', {
+    nickname:   state.nickname,
+    gender:     state.gender,
+    preference: state.preference,
+    room:       state.room,
+  });
+
+  showScreen('waiting');
+  startWaitTimer();
+}
+
+function cancelSearch() {
+  socket.emit('leave_queue');
+  stopWaitTimer();
+  showScreen('profile');
+}
+
+// ─── Wait timer ───────────────────────────────────────────────────────────────
+function startWaitTimer() {
+  waitSeconds = 0;
+  updateWaitTimer();
+  waitInterval = setInterval(() => {
+    waitSeconds++;
+    updateWaitTimer();
+  }, 1000);
+}
+function stopWaitTimer() {
+  clearInterval(waitInterval);
+  waitInterval = null;
+}
+function updateWaitTimer() {
+  const el = document.getElementById('wait-timer');
+  if (!el) return;
+  const m = Math.floor(waitSeconds / 60);
+  const s = waitSeconds % 60;
+  el.textContent = m > 0
+    ? `aguardando ${m}m ${String(s).padStart(2,'0')}s`
+    : `aguardando ${s}s`;
+}
+
+// ─── Match found ──────────────────────────────────────────────────────────────
+socket.on('waiting', () => {
+  showScreen('waiting');
+  startWaitTimer();
+});
+
+socket.on('match_found', ({ roomId, partnerGender }) => {
+  stopWaitTimer();
+  state.roomId       = roomId;
+  state.partnerGender = partnerGender;
+
+  // Set up partner info
+  const isMale = partnerGender === 'M';
+  document.getElementById('partner-avatar').textContent  = isMale ? '👦' : '👧';
+  document.getElementById('partner-avatar').className    = `partner-avatar g-${partnerGender}`;
+  document.getElementById('partner-name').textContent    = isMale ? 'Um cara' : 'Uma garota';
+
+  // Clear old messages
+  document.getElementById('messages').innerHTML = '';
+
+  // System message
+  addSysMsg('🎉 Par encontrado! Diga olá.', true);
+  showScreen('chat');
+  document.getElementById('msg-input').focus();
+});
+
+// ─── Chat ─────────────────────────────────────────────────────────────────────
+socket.on('chat_message', ({ text, timestamp }) => {
+  appendMessage(text, false, timestamp);
+});
+
+const msgInput = document.getElementById('msg-input');
+
+msgInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+msgInput.addEventListener('input', () => {
+  msgInput.style.height = 'auto';
+  msgInput.style.height = Math.min(msgInput.scrollHeight, 120) + 'px';
+
+  if (!amTyping) {
+    amTyping = true;
+    socket.emit('typing', { roomId: state.roomId, isTyping: true });
+  }
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    amTyping = false;
+    socket.emit('typing', { roomId: state.roomId, isTyping: false });
+  }, 1500);
+});
+
+function sendMessage() {
+  const text = msgInput.value.trim();
+  if (!text || !state.roomId) return;
+  socket.emit('chat_message', { roomId: state.roomId, text });
+  appendMessage(text, true, Date.now());
+  msgInput.value = '';
+  msgInput.style.height = 'auto';
+  amTyping = false;
+  clearTimeout(typingTimer);
+  socket.emit('typing', { roomId: state.roomId, isTyping: false });
+}
+
+function appendMessage(text, isMine, timestamp) {
+  const time = new Date(timestamp).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+  const row  = document.createElement('div');
+  row.className = `msg-row${isMine ? ' mine' : ''}`;
+  row.innerHTML = `
+    <div class="bubble-wrap">
+      <div class="bubble">${escHtml(text)}</div>
+      <div class="bubble-time">${time}</div>
+    </div>`;
+  const msgs = document.getElementById('messages');
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function addSysMsg(text, highlight) {
+  const div = document.createElement('div');
+  div.className = 'sys-msg' + (highlight ? ' highlight' : '');
+  div.textContent = text;
+  const msgs = document.getElementById('messages');
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+// ─── Typing indicator ─────────────────────────────────────────────────────────
+socket.on('partner_typing', ({ isTyping }) => {
+  document.getElementById('typing-row').style.display = isTyping ? 'block' : 'none';
+  if (isTyping) {
+    const msgs = document.getElementById('messages');
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+});
+
+// ─── Next / Partner left ──────────────────────────────────────────────────────
+function nextPartner() {
+  if (!state.roomId) return;
+  socket.emit('next', { roomId: state.roomId });
+  state.roomId = null;
+  document.getElementById('messages').innerHTML = '';
+  showScreen('waiting');
+  startWaitTimer();
+}
+
+socket.on('partner_left', () => {
+  stopWaitTimer();
+  showScreen('left');
+});
+
+function requeue() {
+  // Re-emit profile to re-enter queue
+  socket.emit('set_profile', {
+    nickname:   state.nickname,
+    gender:     state.gender,
+    preference: state.preference,
+    room:       state.room,
+  });
+  document.getElementById('messages').innerHTML = '';
+  showScreen('waiting');
+  startWaitTimer();
+}
+
+function goToProfile() {
+  stopWaitTimer();
+  socket.emit('leave_queue');
+  showScreen('profile');
+}
+
+// ─── Utils ────────────────────────────────────────────────────────────────────
+function escHtml(str) {
+  return str
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
